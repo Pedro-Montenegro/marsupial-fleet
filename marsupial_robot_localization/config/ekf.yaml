@@ -49,7 +49,11 @@ ekf_odom:
     # ── IMU RealSense D435i ───────────────────────────────────────────────
     # /camera/imu requer unite_imu_method=1 no rs_launch.py
     # A D435I publica gyro/acelerometro, mas nao fornece yaw absoluto.
-    # Fundimos wz; o EKF integra essa velocidade angular para estimar yaw.
+    # O EKF integra a velocidade angular do giro para estimar yaw.
+    # ATENCAO: imu0_config e lido nos eixos do frame da mensagem
+    # (camera_imu_optical_frame: z para frente, y para baixo). O giro em
+    # torno da vertical aparece no eixo y optico (indice 10, "vpitch"),
+    # e nao no indice 11. Com o 11, o two_d_mode descartava o giro.
     imu0: /camera/camera/imu
     imu0_queue_size: 10
     imu0_nodelay: true
@@ -59,7 +63,7 @@ ekf_odom:
     imu0_config: [ false, false, false,
                    false, false, false,
                    false, false, false,
-                   false, false, true,
+                   false, true,  false,
                    false, false, false ]
 
     process_noise_covariance: [
