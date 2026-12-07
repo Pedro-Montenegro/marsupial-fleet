@@ -49,7 +49,7 @@ def generate_launch_description():
         name="ekf_odom",
         namespace=namespace,
         output="screen",
-        parameters=[ekf_params_file],
+        parameters=[ekf_params_file, {"use_sim_time": use_sim_time}],
     )
 
     teleop_launch = IncludeLaunchDescription(

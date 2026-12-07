@@ -1,0 +1,47 @@
+# Ponte Gazebo Fortress <-> ROS 2, com os mesmos nomes de tópico do robô real.
+- ros_topic_name: "/clock"
+  gz_topic_name: "/world/lab/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "ignition.msgs.Clock"
+  direction: GZ_TO_ROS
+
+# Comando de velocidade (Nav2, teleop_relay, gamepad) -> DiffDrive
+- ros_topic_name: "/cmd_vel"
+  gz_topic_name: "/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "ignition.msgs.Twist"
+  direction: ROS_TO_GZ
+
+# Odometria das rodas (substitui o odom_node_4wd)
+- ros_topic_name: "/wheel/odom"
+  gz_topic_name: "/wheel/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/joint_states"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "ignition.msgs.Model"
+  direction: GZ_TO_ROS
+
+# RPLIDAR A2 (substitui o sllidar_node)
+- ros_topic_name: "/scan"
+  gz_topic_name: "/scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "ignition.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+# IMU da D435i (substitui o realsense2_camera com unite_imu_method=1)
+- ros_topic_name: "/camera/camera/imu"
+  gz_topic_name: "/camera/camera/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "ignition.msgs.IMU"
+  direction: GZ_TO_ROS
+
+# Pose real do robô, só existe na simulação
+- ros_topic_name: "/ground_truth/odom"
+  gz_topic_name: "/model/marsupial/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
