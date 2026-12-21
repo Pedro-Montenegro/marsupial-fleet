@@ -58,7 +58,10 @@ def generate_launch_description():
         name="ekf_odom",
         namespace=namespace,
         output="screen",
-        parameters=[ekf_params_file, {"imu0": LaunchConfiguration("imu_topic")}],
+        parameters=[
+            ekf_params_file,
+            {"use_sim_time": use_sim_time, "imu0": LaunchConfiguration("imu_topic")},
+        ],
     )
 
     teleop_launch = IncludeLaunchDescription(
