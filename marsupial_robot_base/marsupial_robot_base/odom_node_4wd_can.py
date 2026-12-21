@@ -387,6 +387,16 @@ class WheelOdom4WDCANNode(Node):
         self.odom_msg = Odometry()
         self.odom_msg.header.frame_id = self.odom_frame
         self.odom_msg.child_frame_id = self.base_frame
+        # Covariancia ZERO faz o EKF dar saltos de metros (visto em 2026-12-21).
+        # vx: 0,01 (m/s)^2; vy: 0,001 (o robo nao anda de lado); wz: 1,0
+        # (o giro das rodas derrapa ~2x e o EKF usa o giro da IMU).
+        cov = [0.0] * 36
+        cov[0], cov[7], cov[35] = 0.01, 0.001, 1.0
+        self.odom_msg.twist.covariance = cov
+        pcov = [0.0] * 36
+        pcov[0] = pcov[7] = 0.05
+        pcov[35] = 0.5
+        self.odom_msg.pose.covariance = pcov
 
         self.get_logger().info("WheelOdom4WDCANNode pronto.")
 

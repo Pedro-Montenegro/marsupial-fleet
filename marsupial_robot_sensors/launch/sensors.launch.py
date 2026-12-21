@@ -75,13 +75,21 @@ def generate_launch_description():
     )
 
     # ── TFs estáticos ─────────────────────────────────────────────────────────
-    # Atualizar xyz com medidas reais do robô 4WD
+    # Medidas com trena em 2026-12-17. base_link = chao, centro das 4 rodas
+    # (eixo dianteiro em x=+0,20). Lidar: feixe a 58,5 cm, 11 cm a frente do
+    # eixo dianteiro. O A2 esta montado girado: yaw -84,2 deg (quaternion
+    # z=-0.67052 w=0.74189), medido em 2026-12-21 pelo deslocamento visto pelo
+    # laser em 36 trechos retos (+-0,4 deg), depois de o lidar ser refixado.
+    # Se o lidar for mexido, medir de novo: gravacao/yaw_por_movimento.py.
+    # Camera: centro da lente a 37,8 cm, frente 22 cm a frente
+    # do eixo; camera_link (imager esquerdo) ~4 mm atras do vidro e 17,5 mm a
+    # esquerda do centro da D435i.
     laser_tf = Node(
         package="tf2_ros",
         executable="static_transform_publisher",
         name="laser_tf",
         namespace=namespace,
-        arguments=["0.18", "0.0", "0.24", "0", "0", "0", "1", "base_link", "laser_link"],
+        arguments=["0.31", "0.0", "0.585", "0", "0", "-0.67052", "0.74189", "base_link", "laser_link"],
         output="screen",
     )
 
@@ -90,7 +98,7 @@ def generate_launch_description():
         executable="static_transform_publisher",
         name="camera_tf",
         namespace=namespace,
-        arguments=["0.18", "0.0", "0.25", "0", "0", "0", "1", "base_link", "camera_link"],
+        arguments=["0.416", "0.0175", "0.378", "0", "0", "0", "1", "base_link", "camera_link"],
         output="screen",
     )
 

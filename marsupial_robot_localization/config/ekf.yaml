@@ -19,9 +19,10 @@ ekf_odom:
     odom0_nodelay: true
     odom0_differential: false
     odom0_relative: false
+    # vx e vy (= 0, o robo nao anda de lado): sem vy o EKF dava saltos.
     odom0_config: [ false, false, false,
                     false, false, false,
-                    true,  false, false,
+                    true,  true,  false,
                     false, false, false,
                     false, false, false ]
     odom0_pose_rejection_threshold: 3.0
