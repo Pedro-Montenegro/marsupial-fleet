@@ -17,15 +17,16 @@ ros__parameters:
     enable_sync: false
     publish_tf: true
 
-  # Atualizar xyz com medidas reais do robô 4WD
+  # Medidas com trena (2026-12-17). ATENCAO: os TFs efetivos estao
+  # hardcoded em launch/sensors.launch.py; este bloco nao e lido.
   laser_tf:
     parent_frame: "base_link"
     child_frame:  "laser_link"
-    xyz: [0.18, 0.0, 0.24]
-    rpy: [0.0,  0.0, 0.0]
+    xyz: [0.31, 0.0, 0.585]
+    rpy: [0.0,  0.0, -1.4696]   # A2 montado girado -84,2 deg (medido em 2026-12-21)
 
   camera_tf:
     parent_frame: "base_link"
     child_frame:  "camera_link"
-    xyz: [0.18, 0.0, 0.25]
+    xyz: [0.416, 0.0175, 0.378]
     rpy: [0.0,  0.0, 0.0]

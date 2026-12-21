@@ -1,5 +1,5 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -40,7 +40,16 @@ def generate_launch_description():
         condition=IfCondition(include_sensors),
         launch_arguments={
             "namespace": namespace,
+            # Sem a IMU da D435i o EKF nao tem giro e o mapa sai torto.
+            "enable_realsense": "true",
         }.items(),
+    )
+
+    # Desconta o vies do giroscopio (mede 5 s com o robo PARADO) e publica
+    # /imu/sem_vies, que o EKF usa no lugar de /camera/camera/imu.
+    imu_bias = ExecuteProcess(
+        cmd=["python3", "-u", LaunchConfiguration("imu_bias_script")],
+        output="screen",
     )
 
     ekf_node = Node(
@@ -49,7 +58,10 @@ def generate_launch_description():
         name="ekf_odom",
         namespace=namespace,
         output="screen",
-        parameters=[ekf_params_file],
+        parameters=[
+            ekf_params_file,
+            {"use_sim_time": use_sim_time, "imu0": LaunchConfiguration("imu_topic")},
+        ],
     )
 
     teleop_launch = IncludeLaunchDescription(
@@ -87,6 +99,11 @@ def generate_launch_description():
         DeclareLaunchArgument("include_teleop", default_value="false"),
         DeclareLaunchArgument("device_id", default_value="0"),
         DeclareLaunchArgument(
+            "imu_bias_script",
+            default_value=os.path.expanduser("~/marsupial_fleet_ws/src/tools/imu_sem_vies.py"),
+        ),
+        DeclareLaunchArgument("imu_topic", default_value="/imu/sem_vies"),
+        DeclareLaunchArgument(
             "slam_params_file",
             default_value=os.path.join(
                 nav_share, "config", "slam_toolbox_mapping.yaml"
@@ -98,6 +115,7 @@ def generate_launch_description():
         ),
         base_launch,
         sensors_launch,
+        TimerAction(period=8.0, actions=[imu_bias]),
         TimerAction(period=2.0, actions=[ekf_node]),
         teleop_launch,
         TimerAction(period=5.0, actions=[slam_toolbox_node]),

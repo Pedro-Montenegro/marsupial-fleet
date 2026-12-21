@@ -16,6 +16,8 @@ Plataforma atual: Jetson Orin Nano, ROS 2 Humble, 2× ODrive v3.6 (fw 0.5.1).
 | `marsupial_robot_navigation` | Nav2, mapeamento e missões |
 | `marsupial_robot_sensors` | Bringup dos sensores |
 | `marsupial_ui_bridge` | Ponte com a interface |
+| `marsupial_robot_description` | URDF/xacro do robô, com malhas do CAD (Fusion 360) |
+| `marsupial_robot_gazebo` | Gêmeo digital no Gazebo Fortress |
 | `sllidar_ros2` | Driver do RPLIDAR A2, o lidar em uso (`/dev/rplidar`, tópico `/scan`) |
 | `m1ct_d2` | Driver do lidar antigo, sem uso, mantido para voltar atrás se preciso |
 | `vl53l8cx_driver` | Driver do sensor VL53L8CX |
@@ -88,3 +90,37 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 source ~/marsupial_fleet_ws/install/setup.bash
 ros2 launch marsupial_robot_base gamepad_teleop_4wd.launch.py
 ```
+
+## Simulação (gêmeo digital)
+
+Gazebo Fortress com `ros_gz`. A simulação publica os mesmos tópicos e frames
+do robô real (`/cmd_vel`, `/wheel/odom`, `/scan`, `/camera/camera/imu`), então
+EKF, slam_toolbox e Nav2 usam as mesmas configurações. Também publica
+`/ground_truth/odom`, a pose real do robô, que só existe na simulação.
+
+```bash
+sudo apt install ros-humble-ros-gz ros-humble-xacro ros-humble-joint-state-publisher-gui \
+  ros-humble-robot-localization ros-humble-slam-toolbox ros-humble-navigation2 ros-humble-nav2-bringup
+colcon build --packages-up-to marsupial_robot_gazebo
+source install/setup.bash
+
+ros2 launch marsupial_robot_gazebo sim.launch.py             # só Gazebo + RViz
+ros2 launch marsupial_robot_gazebo sim_mapping.launch.py     # + EKF + slam_toolbox
+ros2 launch marsupial_robot_gazebo sim_navigation.launch.py  # + Nav2
+ros2 launch marsupial_robot_gazebo sim_gamepad.launch.py      # controle remoto pelo teclado
+```
+
+`sim_gamepad` abre uma janela que emula o gamepad (publica `/joy`) e roda o mesmo
+`gamepad_teleop` do robô real: **Espaço** = LB (homem-morto), **Shift** = RB (turbo),
+**WASD/setas** = analógico. A janela precisa estar em foco.
+
+Use `ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1` para não cruzar com o robô na rede.
+Depois do Ctrl+C, confira se sobrou algum `ign gazebo` (`ps aux | grep 'ign gazebo'`):
+um servidor órfão quebra o próximo launch.
+
+Opções: `headless:=true` roda sem interface; `enable_camera:=true` liga o RGB-D
+da D435i, que é pesado sem GPU.
+
+A geometria vem do modelo do Fusion 360 (veja `marsupial_robot_description/meshes/README.md`
+e `tools/fusion/exportar_visiveis.py`). As posições do lidar e da câmera no xacro seguem o
+CAD e ainda **diferem** do `sensors_default.yaml` do robô real (correção pendente).

@@ -1,0 +1,202 @@
+<?xml version="1.0"?>
+<!--
+  Marsupial: robô 4WD skid-steer (2x ODrive v3.6, RPLIDAR A2, RealSense D435i).
+
+  Frames e tópicos iguais aos do robô real, para que EKF, slam_toolbox,
+  Nav2 e ui_bridge rodem sem mudanças na simulação:
+    /cmd_vel, /wheel/odom, /scan, /camera/camera/imu
+
+  Geometria medida no modelo do Fusion 360 (2026-12-07, veja meshes/README.md).
+  Visual = malhas do CAD (use_meshes:=true); colisão = primitivas.
+
+  ATENÇÃO: as posições do lidar e da câmera vêm do CAD e DIFEREM do
+  sensors_default.yaml do robô real (0.18 0 0.24 / 0.18 0 0.25), que ainda
+  não foi corrigido (pendente, com o robô em mãos).
+-->
+<robot name="marsupial" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="sim" default="true"/>
+  <xacro:arg name="enable_camera" default="false"/>
+  <xacro:arg name="use_meshes" default="false"/>
+  <xacro:property name="use_meshes" value="$(arg use_meshes)"/>
+
+  <!-- ── Geometria ─────────────────────────────────────────────────── -->
+  <!-- Medidas do CAD. Rodas: centro do PNEU (o conjunto do motor de
+       hoverboard tem o pneu deslocado 21,4 mm para fora). -->
+  <xacro:property name="wheel_radius"     value="0.086"/>  <!-- CAD (robot_4wd.yaml usa 0.082, calibrado) -->
+  <xacro:property name="wheel_width"      value="0.046"/>  <!-- CAD, largura do pneu -->
+  <xacro:property name="track_width"      value="0.4576"/> <!-- CAD, centro a centro dos pneus -->
+  <xacro:property name="wheelbase"        value="0.4034"/> <!-- CAD, eixo dianteiro a traseiro -->
+  <!-- Bitola EFETIVA do skid-steer usada pelo plugin de tração, igual à
+       odometria do robô real (robot_4wd.yaml: wheel_base 0.50). -->
+  <xacro:property name="drive_separation" value="0.50"/>
+  <xacro:property name="chassis_length"   value="0.8257"/> <!-- CAD -->
+  <xacro:property name="chassis_width"    value="0.4015"/> <!-- CAD -->
+  <xacro:property name="chassis_height"   value="0.4923"/> <!-- CAD -->
+  <xacro:property name="chassis_x_offset" value="0.033"/>  <!-- CAD, centro do chassi em relação a base_link -->
+  <xacro:property name="chassis_z"        value="0.310"/>  <!-- CAD, altura do centro do chassi -->
+  <!-- Massas ESTIMADAS: as do CAD (122 kg) não são confiáveis. Pesar o robô. -->
+  <xacro:property name="chassis_mass"     value="20.0"/>
+  <xacro:property name="wheel_mass"       value="2.5"/>
+
+  <!-- base_link fica no chão, no centro das quatro rodas
+       (centro de rotação do skid-steer). -->
+
+  <!-- ── Sensores (sensors_default.yaml) ───────────────────────────── -->
+  <!-- CAD (o real ainda usa 0.18 0 0.24 / 0.18 0 0.25, ver cabeçalho) -->
+  <xacro:property name="laser_xyz"        value="0.335 0.0 0.564"/>
+  <xacro:property name="camera_xyz"       value="0.4445 0.0 0.3823"/>
+
+  <xacro:property name="PI" value="3.14159265358979"/>
+
+  <material name="chassis_grey"><color rgba="0.35 0.37 0.40 1"/></material>
+  <material name="rubber"><color rgba="0.08 0.08 0.08 1"/></material>
+  <material name="lidar_black"><color rgba="0.12 0.12 0.14 1"/></material>
+  <material name="camera_alu"><color rgba="0.70 0.70 0.72 1"/></material>
+
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0"
+             iyy="${m*(x*x+z*z)/12}" iyz="0"
+             izz="${m*(x*x+y*y)/12}"/>
+  </xacro:macro>
+
+  <!-- ── base_link + chassi ────────────────────────────────────────── -->
+  <link name="base_link"/>
+
+  <link name="chassis_link">
+    <visual>
+      <xacro:if value="${use_meshes}">
+        <geometry><mesh filename="package://marsupial_robot_description/meshes/chassis.stl" scale="0.001 0.001 0.001"/></geometry>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+        <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+      </xacro:unless>
+      <material name="chassis_grey"/>
+    </visual>
+    <!-- Colisão fica primitiva mesmo com meshes: é mais leve e estável. -->
+    <collision>
+      <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="${chassis_mass}"/>
+      <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+    </inertial>
+  </link>
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis_link"/>
+    <origin xyz="${chassis_x_offset} 0 ${chassis_z}"/>
+  </joint>
+
+  <!-- ── Rodas ─────────────────────────────────────────────────────── -->
+  <xacro:macro name="wheel" params="name side x y">
+    <link name="${name}_wheel_link">
+      <visual>
+        <xacro:if value="${use_meshes}">
+          <geometry><mesh filename="package://marsupial_robot_description/meshes/wheel_${side}.stl" scale="0.001 0.001 0.001"/></geometry>
+        </xacro:if>
+        <xacro:unless value="${use_meshes}">
+          <origin rpy="${PI/2} 0 0"/>
+          <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        </xacro:unless>
+        <material name="rubber"/>
+      </visual>
+      <collision>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="${wheel_mass}"/>
+        <inertia ixx="${wheel_mass*(3*wheel_radius*wheel_radius+wheel_width*wheel_width)/12}" ixy="0" ixz="0"
+                 iyy="${wheel_mass*wheel_radius*wheel_radius/2}" iyz="0"
+                 izz="${wheel_mass*(3*wheel_radius*wheel_radius+wheel_width*wheel_width)/12}"/>
+      </inertial>
+    </link>
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_wheel_link"/>
+      <origin xyz="${x} ${y} ${wheel_radius}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="${name}_wheel_link">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>1e6</kp>
+      <kd>100</kd>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:wheel name="front_left"  side="left"  x="${wheelbase/2}"  y="${track_width/2}"/>
+  <xacro:wheel name="rear_left"   side="left"  x="${-wheelbase/2}" y="${track_width/2}"/>
+  <xacro:wheel name="front_right" side="right" x="${wheelbase/2}"  y="${-track_width/2}"/>
+  <xacro:wheel name="rear_right"  side="right" x="${-wheelbase/2}" y="${-track_width/2}"/>
+
+  <!-- ── RPLIDAR A2 ────────────────────────────────────────────────── -->
+  <link name="laser_link">
+    <visual>
+      <origin xyz="0 0 -0.02"/>
+      <geometry><cylinder radius="0.038" length="0.04"/></geometry>
+      <material name="lidar_black"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.02"/>
+      <geometry><cylinder radius="0.038" length="0.04"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.19"/>
+      <inertia ixx="1e-4" ixy="0" ixz="0" iyy="1e-4" iyz="0" izz="1e-4"/>
+    </inertial>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+    <origin xyz="${laser_xyz}"/>
+  </joint>
+
+  <!-- ── RealSense D435i ───────────────────────────────────────────── -->
+  <!-- Frames ópticos rotacionados como no realsense-ros: o EKF recebe
+       a IMU no mesmo frame que no robô real. -->
+  <link name="camera_link">
+    <visual>
+      <xacro:if value="${use_meshes}">
+        <geometry><mesh filename="package://marsupial_robot_description/meshes/camera.stl" scale="0.001 0.001 0.001"/></geometry>
+      </xacro:if>
+      <xacro:unless value="${use_meshes}">
+        <geometry><box size="0.025 0.090 0.025"/></geometry>
+      </xacro:unless>
+      <material name="camera_alu"/>
+    </visual>
+    <collision>
+      <geometry><box size="0.025 0.090 0.025"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.072"/>
+      <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+    </inertial>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_xyz}"/>
+  </joint>
+
+  <link name="camera_color_optical_frame"/>
+  <joint name="camera_color_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_color_optical_frame"/>
+    <origin xyz="0 0.015 0" rpy="${-PI/2} 0 ${-PI/2}"/>
+  </joint>
+
+  <link name="camera_imu_optical_frame"/>
+  <joint name="camera_imu_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_imu_optical_frame"/>
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="${-PI/2} 0 ${-PI/2}"/>
+  </joint>
+
+  <xacro:if value="$(arg sim)">
+    <xacro:include filename="$(find marsupial_robot_description)/urdf/marsupial.gazebo.xacro"/>
+    <xacro:marsupial_gazebo enable_camera="$(arg enable_camera)"/>
+  </xacro:if>
+
+</robot>
