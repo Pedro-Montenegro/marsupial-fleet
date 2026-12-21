@@ -4,7 +4,8 @@ Software do Marsupial, robô 4WD skid-steer que funciona como base móvel e de
 controle de uma frota autônoma: ele transporta um drone e um segundo robô e
 coordena os três em missões de reconhecimento, resgate e supervisão.
 
-Plataforma atual: Jetson Orin Nano, ROS 2 Humble, 2× ODrive v3.6 (fw 0.5.1).
+Plataforma atual: Jetson Orin Nano, ROS 2 Humble, 2× ODrive v3.6 (fw 0.5.1)
+comandados pela CAN, RPLIDAR A2 e RealSense D435i (USB 3).
 
 ## Pacotes
 
@@ -23,21 +24,32 @@ Plataforma atual: Jetson Orin Nano, ROS 2 Humble, 2× ODrive v3.6 (fw 0.5.1).
 | `vl53l8cx_driver` | Driver do sensor VL53L8CX |
 
 `tools/` tem os testes de giro, os scripts de diagnóstico do ODrive, as regras
-de udev e a instalação do Jetson. Anotações antigas estão em `Documentacao/`.
+de udev e a instalação do Jetson. `tools/gravacao/` tem as ferramentas de
+gravação de sessões, mapa 3D da câmera e espelho ao vivo robô → gêmeo (veja o
+README de lá). Anotações antigas estão em `Documentacao/`.
 
-## Estado atual
+## Estado atual (dezembro de 2026)
 
-Compila, mas este workspace ainda não foi testado no robô.
+Testado no robô: base pela CAN, sensores, teleoperação e mapeamento com
+slam_toolbox (mapa do laboratório sem saltos).
 
-- **CAN:** não rode `odom_node_4wd_can` antes de conferir a placa esquerda,
-  trocada em 2026-10-26. O último registro dela mostra `can_node_id` 16 e 1, e
-  o esperado é 2 e 3. O ID 1 colide com a roda dianteira direita.
+- **CAN:** IDs conferidos em 2026-12-17: direita RR=0 e FR=1, esquerda FL=2 e
+  RL=3. O adaptador USB-CAN vira `can0` (250 kbit/s); se ficar `DOWN`, rode
+  `sudo systemctl restart mjv-can.service`. Teste só de leitura:
+  `python3 tools/test_can_spin.py --check`.
+- **Watchdog dos ODrives desligado:** se a comunicação cair com o robô andando,
+  a roda segue na última velocidade. Fique perto da chave geral.
+- **Baterias:** uma por lado. Antes de armar, confira o Vbus dos dois ODrives;
+  diferença grande entre os lados indica bateria fraca.
 - **Testes de desempenho:** `performance_logger` espera `drive/telemetry`, que
-  o `odom_node_4wd` por USB não publica.
+  o `odom_node_4wd` por USB não publica (o nó CAN publica).
 - **Mapas:** ficam em `~/maps`, fora do repositório. Os launches de localização
   usam `Lab_30032026.yaml` como padrão; se ele não existir, passe outro mapa.
 - **ODrive:** depois de `save_configuration()`, chame `reboot()`. A placa nem
   sempre reinicia sozinha.
+- **Imagem comprimida da câmera:** no Jetson, `.../color/image_raw/compressed`
+  sai vazia (OpenCV 4.5 e 4.8 no mesmo processo). Use
+  `tools/gravacao/cor_jpeg.py`, que publica `/cor/image_raw/compressed`.
 
 ## Build
 
@@ -88,8 +100,35 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ```bash
 source ~/marsupial_fleet_ws/install/setup.bash
-ros2 launch marsupial_robot_base gamepad_teleop_4wd.launch.py
+ros2 launch marsupial_robot_base bringup_base_4wd_can.launch.py                      # base (arma os motores)
+ros2 launch marsupial_robot_base gamepad_teleop_4wd.launch.py include_base:=false    # gamepad
 ```
+
+Segure **LB** para andar; **RB** é o turbo. Sem `include_base:=false`, o
+teleop sobe a base antiga por USB. Gamepad Data Frog em modo Xbox: se não
+reconectar com Home, pareie de novo com X+Home.
+
+## Mapeamento
+
+```bash
+ros2 launch marsupial_robot_navigation mapping.launch.py
+ros2 launch marsupial_robot_base gamepad_teleop_4wd.launch.py include_base:=false
+```
+
+O `mapping.launch.py` sobe a base CAN, o lidar, a IMU da D435i, o desconto do
+viés do giroscópio (`tools/imu_sem_vies.py`), o EKF e o slam_toolbox.
+**Deixe o robô parado nos primeiros ~15 s** (calibração do giroscópio). Ande
+devagar, faça curvas lentas e volte ao ponto de partida. Salve o mapa antes de
+encerrar:
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f ~/maps/NOME --ros-args -p save_map_timeout:=10.0
+```
+
+O lidar A2 é montado girado: **yaw −84,2°** em `sensors.launch.py` (medido em
+2026-12-21). Se o lidar for mexido, meça de novo com
+`tools/gravacao/yaw_por_movimento.py` a partir de um rosbag andando reto. Com o
+yaw errado, as paredes do mapa saem duplicadas ou em ângulo.
 
 ## Simulação (gêmeo digital)
 
@@ -121,6 +160,12 @@ um servidor órfão quebra o próximo launch.
 Opções: `headless:=true` roda sem interface; `enable_camera:=true` liga o RGB-D
 da D435i, que é pesado sem GPU.
 
+Para ficar mais perto do tempo real em computador sem GPU, use o mundo com passo
+de 2 ms (mesma física): `world:=$PWD/src/tools/gravacao/lab_tempo_real.sdf`.
+As caixas do `lab.sdf` (40–50 cm) ficam abaixo do feixe do lidar (58 cm), como
+obstáculos baixos no robô real.
+
 A geometria vem do modelo do Fusion 360 (veja `marsupial_robot_description/meshes/README.md`
 e `tools/fusion/exportar_visiveis.py`). As posições do lidar e da câmera no xacro seguem o
-CAD e ainda **diferem** do `sensors_default.yaml` do robô real (correção pendente).
+CAD e diferem poucos centímetros das medidas com trena usadas no robô real
+(`sensors.launch.py`); o giro de montagem do lidar não é simulado.
